@@ -5,11 +5,12 @@ from datetime import date
 from openpyxl import Workbook
 
 BUCKET = os.environ.get("BUCKET")
-EMPTY = {"seen": {}, "offers": [], "contacts": [], "drafts": [], "todo": []}
+EMPTY = {"seen": {}, "formats": {}, "offers": [], "contacts": [], "posts": [], "drafts": [], "todo": []}
 COLUMNS = {
     "offers": ["date", "score", "title", "company", "location", "posted", "url", "details", "reason", "below_threshold"],
-    "contacts": ["date", "company", "job", "name", "role", "linkedin", "email", "email_status"],
-    "drafts": ["date", "company", "contact", "type", "message", "status"],
+    "contacts": ["date", "company", "job", "name", "role", "kind", "linkedin_search", "email", "email_status", "why"],
+    "posts": ["date", "company", "job", "posts_search"],
+    "drafts": ["date", "company", "job", "contact", "type", "subject", "message", "critic_rounds", "approved_by_critic", "status"],
     "todo": ["date", "task", "link", "done"],
 }
 
@@ -19,12 +20,17 @@ def _path(user):
 
 
 def load(user):
+    data = {}
     if BUCKET:
         from google.cloud import storage
         blob = storage.Client().bucket(BUCKET).blob(_path(user))
-        return json.loads(blob.download_as_text()) if blob.exists() else json.loads(json.dumps(EMPTY))
-    path = os.path.join("data", _path(user))
-    return json.load(open(path)) if os.path.exists(path) else json.loads(json.dumps(EMPTY))
+        if blob.exists():
+            data = json.loads(blob.download_as_text())
+    elif os.path.exists(os.path.join("data", _path(user))):
+        data = json.load(open(os.path.join("data", _path(user))))
+    for key, empty in EMPTY.items():      # older trackers may miss a list
+        data.setdefault(key, type(empty)())
+    return data
 
 
 def save(user, data):
@@ -49,6 +55,22 @@ def add_offers(data, favorites, below, scored):
     # every scored offer is remembered, so the next run never scores it again
     for j in scored:
         data["seen"][j["id"]] = today
+
+
+def add_research(data, job, research):
+    today = date.today().isoformat()
+    for c in research["contacts"]:
+        data["contacts"].append({"date": today, "company": job["company"], "job": job["title"], **c})
+    data["posts"].append({"date": today, "company": job["company"], "job": job["title"],
+                          "posts_search": research["posts_search"]})
+
+
+def add_drafts(data, drafts, todo):
+    today = date.today().isoformat()
+    for d in drafts:
+        data["drafts"].append({"date": today, **{k: v for k, v in d.items() if k != "rounds"},
+                               "critic_rounds": len(d["rounds"])})
+    data["todo"].extend(todo)
 
 
 def to_excel(data):

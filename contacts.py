@@ -7,6 +7,7 @@ from agents.extensions.models.litellm_model import LitellmModel
 from pydantic import BaseModel
 from scoring import MODEL
 
+TOO_SENIOR = re.compile(r"\b(chief|president|ceo|cfo|coo|cmo|chro|evp|svp|vice president|founder|owner)\b", re.I)
 PATTERNS = ["{first}.{last}", "{f}{last}", "{first}{last}", "{first}_{last}", "{f}.{last}",
             "{first}{l}", "{first}", "{last}.{first}", "{last}{f}", "{last}"]
 
@@ -75,12 +76,12 @@ async def research_offer(job):
     contacts = []
     for c in research.contacts:
         # keep a person only if a Google source backs the sentence that names them
-        if c.name and c.name.lower() in supported.lower():
+        if c.name and c.name.lower() in supported.lower() and not TOO_SENIOR.search(c.role):
             contacts.append({**c.model_dump(), "linkedin_search": linkedin_people_search(c.name, job["company"])})
     return {
         "domain": research.company_domain,
         "contacts": contacts,
-        "dropped_unsourced": len(research.contacts) - len(contacts),
+        "dropped_unsourced_or_senior": len(research.contacts) - len(contacts),
         "posts_search": linkedin_posts_search(job["company"], "hiring", job["title"]),
         # always give the user a way forward, even when no one was found
         "people_searches": {

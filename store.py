@@ -57,6 +57,17 @@ def add_offers(data, favorites, below, scored):
         data["seen"][j["id"]] = today
 
 
+def load_formats():
+    """Company email formats are shared by all users: a format found once is never paid for again."""
+    return load("_shared_email_formats").get("formats", {})
+
+
+def save_formats(formats):
+    data = load("_shared_email_formats")
+    data["formats"] = formats
+    save("_shared_email_formats", data)
+
+
 def add_research(data, job, research):
     today = date.today().isoformat()
     for c in research["contacts"]:

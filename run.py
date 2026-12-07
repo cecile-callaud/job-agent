@@ -20,10 +20,12 @@ async def run(user, criteria, cached=False):
     start = time.time()
     researches = await research_offers(favorites)          # parallel fan-out, one sub-agent per offer
     log["fan_out_seconds"] = round(time.time() - start)
+    formats = store.load_formats()
     for job, research in zip(favorites, researches):
-        add_emails(data["formats"], job["company"], research["domain"], research["contacts"])
+        add_emails(formats, job["company"], research["domain"], research["contacts"])
         job["research"] = research
         store.add_research(data, job, research)
+    store.save_formats(formats)
 
     drafts = await write_all(favorites, criteria["cv"], criteria.get("rules", DEFAULT_RULES))   # generator / critic
     store.add_drafts(data, drafts, build_todo(favorites))
@@ -57,11 +59,11 @@ if __name__ == "__main__":
         if not job["research"]["contacts"]:
             for label, link in job["research"]["people_searches"].items():
                 print(f"   no contact found, search for the {label}: {link}")
-        print(f"   dropped (no source): {job['research']['dropped_unsourced']}")
+        print(f"   dropped (no source or too senior): {job['research']['dropped_unsourced_or_senior']}")
         print(f"   posts: {job['research']['posts_search']}")
     print("\n===== DRAFTS =====")
     for d in drafts:
-        print(f"\n[{d['type']}] to {d['contact']} ({d['company']}) | critic rounds: {len(d['rounds'])} | approved: {d['approved_by_critic']}")
+        print(f"\n[{d['type']}] to {d['contact']} ({d['company']}) | critic rounds: {len(d['rounds'])} | status: {d['status']}")
         for h in d["rounds"]:
             if h["problems"]:
                 print(f"   round {h['round']} rejected: {'; '.join(h['problems'])}")

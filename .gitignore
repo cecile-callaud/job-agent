@@ -12,3 +12,5 @@ cv.txt
 cv.txt
 data/
 tracker.xlsx
+offers_cache.json
+debug_contacts.py

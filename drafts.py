@@ -12,7 +12,7 @@ DEFAULT_RULES = """- Never ask for a call, a meeting or a coffee chat.
 - End by offering to share the resume if they think the candidate could be a good fit.
 - No generic enthusiasm ("I am passionate about...", "I would be thrilled..."): facts only.
 - No em dash."""
-BANNED = re.compile(r"\b(call|meeting|coffee|chat|zoom)\b|—|I am writing to", re.I)
+BANNED = re.compile(r"\b(call|meeting|coffee|chat|zoom)\b|—|I am writing to|attached", re.I)
 
 
 class Draft(BaseModel):
@@ -20,9 +20,14 @@ class Draft(BaseModel):
     message: str
 
 
+class Problem(BaseModel):
+    quote: str      # the exact words of the message that cause the problem
+    issue: str      # one short sentence
+
+
 class Review(BaseModel):
     approved: bool
-    problems: list[str]   # empty if approved
+    problems: list[Problem]   # empty if approved
 
 
 model = LitellmModel(model=MODEL, api_key="unused")
@@ -34,8 +39,10 @@ generator = Agent(
 - Name the exact job and company.
 - Link ONE or TWO concrete facts from the candidate's CV to what this job needs. Never invent anything.
 - Adapt to the reader: technical details for a hiring manager, a simpler and more human tone for a recruiter.
-- Open with something specific to the job, never "I am writing to...". Do not start several sentences with "I".
-- Short sentences, one fact each. An email is 3 or 4 sentences.
+- Write naturally in the first person ("I built...", "At Tiffany, I..."), like a real person would.
+  Open with something specific to the job, never "I am writing to...".
+- Short sentences, one fact each. An email is 3 or 4 sentences. Nothing is attached: offer to share the resume.
+- A LinkedIn note must stay under 180 characters: count them, and cut words if needed.
 - If you get feedback from a reviewer, fix every point.""",
 )
 
@@ -46,16 +53,21 @@ First, go through every claim about the candidate (numbers, tools, job titles, t
 and look for it in the CV. A claim that is not clearly written in the CV is a problem, even if it sounds likely.
 Reject the message if ANY of these is true:
 - a claim about the candidate is not in the CV, or is exaggerated;
-- it does not name the job and the company;
 - it could be sent to any company (no concrete link between the CV and this job);
-- it breaks one of the candidate's rules.
-List each problem in one short sentence. Approve only if there is no problem.""",
+- it breaks one of the candidate's rules;
+- it sounds robotic or unnatural.
+Do NOT reject a message because the candidate lacks a skill the job asks for: the message must only
+use what is in the CV, never add skills. Length is already checked, ignore it.
+For each problem, copy the exact words of the message that cause it in "quote", then explain in "issue".
+Approve only if there is no problem.""",
 )
 
 
-def code_checks(draft, kind):
+def code_checks(draft, kind, company):
     """Checks that don't need a model."""
     problems = []
+    if company.split()[0].lower() not in draft.message.lower():
+        problems.append(f"The message must name the company ({company}).")
     if len(draft.message) > LIMITS[kind]:
         problems.append(f"Too long: {len(draft.message)} characters, the limit is {LIMITS[kind]}.")
     if BANNED.search(draft.message):
@@ -72,17 +84,20 @@ async def write_message(job, contact, kind, cv, rules):
     history, feedback = [], ""
     for round_ in range(1, MAX_ROUNDS + 1):
         draft = (await Runner.run(generator, brief + feedback)).final_output
-        problems = code_checks(draft, kind)
+        problems = code_checks(draft, kind, job["company"])
         if not problems:
             review = (await Runner.run(critic, f"{brief}\n\nMESSAGE TO REVIEW:\n{draft.subject}\n{draft.message}")).final_output
-            problems = [] if review.approved else review.problems
+            # keep only problems that point at words really in the message (the critic can be wrong too)
+            text = f"{draft.subject} {draft.message}".lower()
+            problems = [f'"{p.quote}": {p.issue}' for p in review.problems if p.quote and p.quote.lower() in text]
         history.append({"round": round_, "chars": len(draft.message), "problems": problems})
         if not problems:
             break
         feedback = "\n\nREVIEWER FEEDBACK ON YOUR LAST VERSION:\n" + "\n".join(f"- {p}" for p in problems)
     return {"company": job["company"], "job": job["title"], "contact": contact["name"], "type": kind,
             "subject": draft.subject, "message": draft.message, "rounds": history,
-            "approved_by_critic": not problems, "status": "pending"}
+            "approved_by_critic": not problems,
+            "status": "pending" if not problems else "needs your edit"}
 
 
 async def write_all(favorites, cv, rules=DEFAULT_RULES):

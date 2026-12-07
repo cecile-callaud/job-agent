@@ -15,7 +15,7 @@ class Score(BaseModel):
     sector: int     # 0-20
     salary: int     # 0-10
     language: int   # 0-10
-    language_quote: str   # exact words of the offer that mention the language, or ""
+    language_quote: str   # exact words of the offer that mention a language, or ""
     reason: str     # one sentence
 
 
@@ -29,9 +29,10 @@ scorer = Agent(
   candidate's experience (assistant, coordinator, entry level) gets at most 10.
 - sector (0-20): how close the company's industry is to the target sectors.
 - salary (0-10): 10 if the stated salary is at or above the minimum, 0 if it is below, 5 if no salary is stated.
-- language (0-10): 10 only if the OFFER TEXT itself mentions one of the candidate's extra languages,
-  otherwise 0. The candidate speaking it is not enough.
-- language_quote: copy the exact words of the offer that mention that language, or "" if there are none.
+- language (0-10): look only at the OFFER TEXT. 10 if it mentions one of the candidate's extra languages,
+  5 if it mentions no language at all, 0 if it requires a language the candidate does not speak.
+  The candidate speaking a language is not enough for 10: the offer must mention it.
+- language_quote: copy the exact words of the offer that mention a language, or "" if there are none.
 - reason: one short sentence explaining the score.""",
     model=LitellmModel(model=MODEL, api_key="unused"),
     model_settings=ModelSettings(extra_args={"vertex_location": "global"}),
@@ -53,9 +54,9 @@ JOB OFFER:
 {job["title"]} at {job["company"]} ({job["location"]})
 {job["description"][:6000]}"""
     score = (await Runner.run(scorer, prompt)).final_output
-    # language points only count if the quoted words really are in the offer
+    # no language in the offer (or a quote we cannot find in it) -> neutral 5, like the salary
     if not score.language_quote or score.language_quote.lower() not in job["description"].lower():
-        score.language = 0
+        score.language = 5
     # keep each part inside its limit, then add them up in code (not by the model)
     job["details"] = {k: max(0, min(getattr(score, k), limit)) for k, limit in LIMITS.items()}
     job["score"] = sum(job["details"].values())

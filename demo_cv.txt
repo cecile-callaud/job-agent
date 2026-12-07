@@ -1,0 +1,24 @@
+SAM RIVERA
+New York, NY
+
+EDUCATION
+Columbia University, M.S. in Data Science (expected Dec 2026)
+University of Michigan, B.S. in Computer Science, minor in Statistics (2020)
+
+EXPERIENCE
+Data Scientist, Brightpath (B2B SaaS, New York), Aug 2020 - Aug 2024 (4 years)
+- Built a churn prediction model (XGBoost) used by the customer success team for 1,200 accounts; churn fell 8% in two quarters
+- Designed and analyzed 30+ A/B tests on onboarding and pricing pages; one test lifted trial-to-paid conversion by 12%
+- Moved the team's reporting from spreadsheets to dbt + Airflow pipelines on Snowflake, used by 40 people
+- Presented monthly product insights to the VP of Product
+- Mentored 2 junior data scientists and reviewed their models and analyses
+
+Data Science Intern, Northwind Labs (e-commerce, Chicago), Summer 2019
+- Trained a product recommendation model (implicit ALS) that raised click-through on the homepage carousel by 5%
+
+Analytics Intern, Cobalt Health (Ann Arbor), Summer 2018
+- Automated weekly KPI reports in Python and SQL, saving the analytics team 4 hours a week
+
+SKILLS
+Python (pandas, scikit-learn, PyTorch), SQL, Spark, dbt, Airflow, Snowflake, AWS, A/B testing, causal inference basics
+Languages: English (native), Spanish (fluent)

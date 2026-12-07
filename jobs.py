@@ -8,7 +8,8 @@ DEFAULT_EXCLUDED_SECTORS = ["bank", "insurance", "actuar", "mortgage", "derivati
 NO_SPONSORSHIP = re.compile(r"(will not|won't|unable to|not able to|cannot|can't|does not|do not) (provide )?sponsor|"
                             r"no (visa )?sponsorship|without (visa )?sponsorship|"
                             r"u\.?s\.? citizens? only|must be a u\.?s\.? citizen|green card|security clearance", re.I)
-MAX_DESCRIPTIONS = 20
+MAX_DESCRIPTIONS = 15
+DESCRIPTIONS = {}     # job id -> text, shared by all users (filled from the tracker store)
 
 
 def get(url, **params):
@@ -54,12 +55,17 @@ def search_jobs(keywords, location, hours=48, work_types=("onsite", "hybrid", "r
 
 
 def get_description(job_id):
-    """Full text of an offer, or None if LinkedIn keeps refusing."""
+    """Full text of an offer, or None if LinkedIn keeps refusing. Already-read offers come from the cache."""
+    if job_id in DESCRIPTIONS:
+        return DESCRIPTIONS[job_id]
     r = get(f"{BASE}/jobPosting/{job_id}")
     if r is None or r.status_code != 200:
         return None
     body = re.search(r'show-more-less-html__markup[^>]*>(.*?)</div>', r.text, re.S)
-    return clean(body.group(1)) if body else None
+    if body:
+        DESCRIPTIONS[job_id] = clean(body.group(1))
+        time.sleep(1)
+    return DESCRIPTIONS.get(job_id)
 
 
 def years_required(text):
@@ -73,12 +79,21 @@ def matches(words, text):
     return any(w.lower() in text.lower() for w in words if w.strip())
 
 
-def find_offers(criteria, seen_ids=()):
+SEARCH_BUDGET = 150    # seconds for the LinkedIn step, so a whole run stays under 5 minutes
+
+
+def find_offers(criteria, seen_ids=(), budget=SEARCH_BUDGET):
     """Search every target title, then apply the user's hard filters.
-    Returns (offers kept with their description, log of what was dropped)."""
-    offers, log = {}, {"seen": 0, "company": 0, "sector": 0, "experience": 0, "sponsorship": 0, "no_description": 0}
+    Returns (offers kept with their description, log of what was dropped).
+    Stops reading LinkedIn once the time budget is spent and keeps what it has."""
+    deadline = time.time() + budget
+    offers, log = {}, {"seen": 0, "company": 0, "sector": 0, "experience": 0, "sponsorship": 0, "no_description": 0,
+                       "time_limit": False}
     for title in criteria["titles"][:3]:
-        for job in search_jobs(title, criteria["location"], work_types=criteria["work_types"]):
+        if time.time() > deadline - 60:        # keep at least 60s to read descriptions
+            log["time_limit"] = True
+            break
+        for job in search_jobs(title, criteria["location"], hours=criteria.get("hours", 48), work_types=criteria["work_types"]):
             offers.setdefault(job["id"], job)
 
     candidates = []
@@ -94,6 +109,9 @@ def find_offers(criteria, seen_ids=()):
 
     kept = []
     for job in candidates[:MAX_DESCRIPTIONS]:
+        if time.time() > deadline and job["id"] not in DESCRIPTIONS:
+            log["time_limit"] = True
+            continue
         job["description"] = get_description(job["id"])
         job["years_required"] = years_required(job["description"])
         if job["description"] is None:
@@ -104,7 +122,6 @@ def find_offers(criteria, seen_ids=()):
             log["sponsorship"] += 1
         else:
             kept.append(job)
-        time.sleep(1)
     return kept, log
 
 

@@ -1,0 +1,8 @@
+.venv
+.git
+data
+cv.txt
+tracker.xlsx
+offers_cache.json
+debug_contacts.py
+__pycache__

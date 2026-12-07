@@ -1,0 +1,23 @@
+[project]
+name = "job-agent"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "Cécile Callaud", email = "cecile.callaud@ieseg.fr" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "google-auth>=2.63.3",
+    "google-genai>=3.7.0",
+    "openai-agents[litellm]>=0.26.2",
+    "pydantic>=2.14.4",
+    "requests>=2.34.2",
+]
+
+[project.scripts]
+job-agent = "job_agent:main"
+
+[build-system]
+requires = ["uv_build>=0.12.19,<0.13.0"]
+build-backend = "uv_build"
